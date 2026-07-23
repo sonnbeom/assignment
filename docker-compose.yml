@@ -10,7 +10,8 @@ services:
       APP_USER_PASSWORD: recruit_pw
     volumes:
       - oracle-data:/opt/oracle/oradata
-      - ./schema/ddl.sql:/container-entrypoint-initdb.d/01_ddl.sql:ro
+      - ./schema/ddl.sql:/opt/oracle/scripts/ddl.sql:ro
+      - ./docker/init/01_ddl.sql:/container-entrypoint-initdb.d/01_ddl.sql:ro
 
 volumes:
   oracle-data:
