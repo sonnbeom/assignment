@@ -16,6 +16,12 @@ Spring Initializr로 생성된 스켈레톤 상태이며, 아직 비즈니스 �
 
 주의: `docs/Common.MD` 내부에서는 `docs/SCENARIO1.md`/`docs/SCENARIO2.md`로 참조하고 있으나, 이는 실제 파일명(대소문자·공백)과 다름. 위 목록의 실제 경로를 기준으로 할 것.
 
+## Workflow
+
+- 한 번에 한 가지 작업만 진행할 것
+- 각 단계를 완료하면 다음 단계로 넘어가기 전에 반드시 사용자에게 확인받을 것
+- 여러 파일을 동시에 대량으로 수정하지 말 것
+
 ## Commands
 
 - Build: `./gradlew build`
