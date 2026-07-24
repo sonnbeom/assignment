@@ -5,7 +5,6 @@ import com.example.assignment.exception.OrderPersistenceException;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Types;
-import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
@@ -60,14 +59,14 @@ public class JdbcOrderRepository implements OrderRepository {
 				}
 			});
 		} catch (DataAccessException e) {
-			throw new OrderPersistenceException("ORDER_TB 적재 중 오류가 발생했습니다.", orderIdsOf(orders), e);
+			throw new OrderPersistenceException("ORDER_TB 적재 중 오류가 발생했습니다.", Order.idsOf(orders), e);
 		}
 	}
 
 	@Override
 	@Transactional
 	public void confirmSent(List<Order> orders) {
-		List<String> orderIds = orderIdsOf(orders);
+		List<String> orderIds = Order.idsOf(orders);
 		String applicantKey = orders.get(0).getApplicantKey();
 		MapSqlParameterSource params = new MapSqlParameterSource()
 				.addValue("applicantKey", applicantKey)
@@ -89,13 +88,5 @@ public class JdbcOrderRepository implements OrderRepository {
 		for (Order order : orders) {
 			order.confirmSent();
 		}
-	}
-
-	private static List<String> orderIdsOf(List<Order> orders) {
-		List<String> orderIds = new ArrayList<>();
-		for (Order order : orders) {
-			orderIds.add(order.getOrderId());
-		}
-		return orderIds;
 	}
 }

@@ -1,5 +1,7 @@
 package com.example.assignment.domain;
 
+import java.util.ArrayList;
+import java.util.List;
 import lombok.Getter;
 
 /**
@@ -40,5 +42,13 @@ public class Order {
 
 	public void confirmSent() {
 		this.status = OrderStatus.N;
+	}
+
+	public static List<String> idsOf(List<Order> orders) {
+		List<String> orderIds = new ArrayList<>();
+		for (Order order : orders) {
+			orderIds.add(order.getOrderId());
+		}
+		return orderIds;
 	}
 }
