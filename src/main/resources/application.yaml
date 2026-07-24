@@ -3,4 +3,4 @@ spring:
     name: assignment
 
 app:
-  applicant-key: ${APPLICANT_KEY}
+  applicant-key: ${APPLICANT_KEY:}
