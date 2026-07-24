@@ -1,3 +1,6 @@
 spring:
   application:
     name: assignment
+
+app:
+  applicant-key: ${APPLICANT_KEY}
