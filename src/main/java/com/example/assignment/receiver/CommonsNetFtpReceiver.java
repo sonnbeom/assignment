@@ -13,7 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
-public class CommonsNetFtpSender implements FtpSender {
+public class CommonsNetFtpReceiver implements FtpReceiver {
 
 	private final OrderFileFormatter orderFileFormatter;
 	private final String host;
@@ -22,7 +22,7 @@ public class CommonsNetFtpSender implements FtpSender {
 	private final String password;
 	private final String remotePath;
 
-	public CommonsNetFtpSender(
+	public CommonsNetFtpReceiver(
 			OrderFileFormatter orderFileFormatter,
 			@Value("${app.ftp.host}") String host,
 			@Value("${app.ftp.port}") int port,
