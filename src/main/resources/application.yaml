@@ -1,3 +1,12 @@
 spring:
   application:
     name: assignment
+
+app:
+  applicant-key: ${APPLICANT_KEY:}
+  participant-name: ${PARTICIPANT_NAME:}
+  ftp:
+    connect-timeout-ms: 2000
+    data-timeout-ms: 3000
+    retry-timeout-ms: 1500
+    retry-count: 2
