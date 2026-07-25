@@ -8,6 +8,7 @@ import java.sql.Types;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -58,6 +59,8 @@ public class JdbcOrderRepository implements OrderRepository {
 					return orders.size();
 				}
 			});
+		} catch (DuplicateKeyException e) {
+			throw new OrderPersistenceException("중복된 ORDER_ID가 있습니다.", Order.idsOf(orders), e);
 		} catch (DataAccessException e) {
 			throw new OrderPersistenceException("ORDER_TB 적재 중 오류가 발생했습니다.", Order.idsOf(orders), e);
 		}

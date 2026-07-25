@@ -72,20 +72,29 @@
 	</appender>
 
 	<logger name="MONITORING" level="INFO" additivity="false">
+		<appender-ref ref="CONSOLE" />
 		<appender-ref ref="MONITORING_FILE" />
 	</logger>
 
 	<logger name="MAPPING_ERROR" level="WARN" additivity="false">
+		<appender-ref ref="CONSOLE" />
 		<appender-ref ref="MAPPING_ERROR_FILE" />
 	</logger>
 
 	<logger name="DB_ERROR" level="ERROR" additivity="false">
+		<appender-ref ref="CONSOLE" />
 		<appender-ref ref="DB_ERROR_FILE" />
 	</logger>
 
 	<logger name="FTP_ERROR" level="ERROR" additivity="false">
+		<appender-ref ref="CONSOLE" />
 		<appender-ref ref="FTP_ERROR_FILE" />
 	</logger>
+
+	<logger name="org.hibernate" level="WARN" />
+	<logger name="com.zaxxer.hikari" level="WARN" />
+	<logger name="org.springframework" level="WARN" />
+	<logger name="org.apache" level="WARN" />
 
 	<root level="INFO">
 		<appender-ref ref="CONSOLE" />

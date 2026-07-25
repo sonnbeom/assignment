@@ -15,6 +15,8 @@ import com.example.assignment.receiver.OrderRepository;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -27,7 +29,10 @@ import org.springframework.stereotype.Service;
 @Service
 public class OrderServiceImpl implements OrderService {
 
+	private static final Logger LOG = LoggerFactory.getLogger(OrderServiceImpl.class);
+
 	private static final String SUCCESS_MESSAGE = "주문 처리가 완료되었습니다.";
+	private static final String PARTIAL_SUCCESS_MESSAGE = "일부 주문은 정상 처리되었고, 일부는 검증에 실패하여 제외되었습니다.";
 	private static final String EMPTY_ORDERS_MESSAGE =
 			"유효한 주문 데이터가 없어 DB 적재 및 FTP 전송 없이 처리를 종료했습니다.";
 
@@ -63,6 +68,7 @@ public class OrderServiceImpl implements OrderService {
 	public OrderSuccessResponse processOrder(String rawXml) {
 		OrderMappingResult mappingResult = orderMapper.map(rawXml);
 		List<Order> orders = mappingResult.orders();
+		LOG.info("매핑 완료: 유효 주문 {}건, 배제 {}건", orders.size(), mappingResult.excludedItems().size());
 
 		if (orders.isEmpty()) {
 			List<String> emptyOrderIds = Collections.emptyList();
@@ -72,29 +78,36 @@ public class OrderServiceImpl implements OrderService {
 
 		// ① ORDER_TB INSERT (STATUS=NULL). 실패 시 OrderPersistenceException 그대로 전파.
 		orderRepository.insertAll(orders);
+		LOG.info("ORDER_TB INSERT 완료(STATUS=NULL): {}건", orders.size());
 
 		// ② FTP 1차 시도 + ③ 재시도. 전부 실패하면 OrderFtpTransferException 그대로 전파.
 		sendToFtpWithRetry(orders);
 
 		// FTP 성공 후에만 도달. UPDATE STATUS='N'. 실패 시 OrderPersistenceException 그대로 전파.
 		orderRepository.confirmSent(orders);
+		LOG.info("ORDER_TB STATUS 갱신 완료(STATUS=N): {}건", orders.size());
 
 		List<String> orderIds = Order.idsOf(orders);
 		requestMonitor.recordSuccess(orderIds, RequestTimer.elapsedMs());
-		return buildResponse(SUCCESS_MESSAGE, orderIds, mappingResult.excludedItems());
+		String message = mappingResult.excludedItems().isEmpty() ? SUCCESS_MESSAGE : PARTIAL_SUCCESS_MESSAGE;
+		return buildResponse(message, orderIds, mappingResult.excludedItems());
 	}
 
 	private void sendToFtpWithRetry(List<Order> orders) {
 		try {
 			ftpReceiver.send(orders, connectTimeoutMs, dataTimeoutMs);
+			LOG.info("FTP 전송 1차 시도 성공");
 			return;
 		} catch (OrderFtpTransferException firstFailure) {
+			LOG.warn("FTP 전송 1차 시도 실패: {}", firstFailure.getMessage());
 			OrderFtpTransferException lastFailure = firstFailure;
 			for (int attempt = 1; attempt <= retryCount; attempt++) {
 				try {
 					ftpReceiver.send(orders, retryTimeoutMs, retryTimeoutMs);
+					LOG.info("FTP 전송 재시도 {}/{} 성공", attempt, retryCount);
 					return;
 				} catch (OrderFtpTransferException retryFailure) {
+					LOG.warn("FTP 전송 재시도 {}/{} 실패: {}", attempt, retryCount, retryFailure.getMessage());
 					lastFailure = retryFailure;
 				}
 			}

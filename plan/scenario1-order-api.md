@@ -12,13 +12,20 @@ CLAUDE.md 워크플로 규칙(한 번에 한 작업만, 단계마다 사용자 �
 
 ## 진행 상황 (요약)
 
-완료: 1, 2, 3, 4, 5, 6, 8, 9
-부분 완료: 10번 (OrderMapper/OrderService 단위테스트는 완료, OrderRepository 테스트는 미착수)
-미착수: 7, 11
+완료: 1, 2, 3, 4, 5, 6, 7, 8, 9
+부분 완료: 11번 (로컬 통합 검증 — A/B 카테고리는 `test-scenarios/`에 정식 문서화 후 전부 통과, C 카테고리는 대화 중 즉석 테스트만 하고 별도 문서화는 생략하기로 함)
+미착수: 10번 (`OrderRepository` 테스트 — 사용자 요청으로 우선순위 최대한 뒤로 미룸)
 
-**추가 작업(계획에 없었으나 진행)**: FTP 어댑터 리네임 — `FtpSender`/`CommonsNetFtpSender` → `FtpReceiver`/`CommonsNetFtpReceiver`. EAI 역할(Sender=REST 진입점, Receiver=JDBC/FTP 타겟 어댑터) 기준으로 이름이 반대로 되어 있던 것을 바로잡음(메서드명 `send(...)`는 실제 동작을 표현하므로 유지). `OrderService`가 이 인터페이스를 처음 소비하기 직전, 소비 코드가 없어 리네임 비용이 가장 낮은 시점에 수행함.
+**추가 작업(계획에 없었으나 진행)**:
+- FTP 어댑터 리네임 — `FtpSender`/`CommonsNetFtpSender` → `FtpReceiver`/`CommonsNetFtpReceiver`. EAI 역할(Sender=REST 진입점, Receiver=JDBC/FTP 타겟 어댑터) 기준으로 이름이 반대로 되어 있던 것을 바로잡음(메서드명 `send(...)`는 실제 동작을 표현하므로 유지).
+- **응답 메시지 3단계 분기** (`OrderServiceImpl`): `orders` 있음+`excludedItems` 없음 → 완전 성공, `orders` 있음+`excludedItems` 있음 → `PARTIAL_SUCCESS_MESSAGE`("일부 주문은 정상 처리되었고, 일부는 검증에 실패하여 제외되었습니다."), `orders` 없음 → `EMPTY_ORDERS_MESSAGE`. 실제 테스트 중 "부분 성공인데 완전 성공 메시지가 나온다"는 피드백을 받고 추가함.
+- **배제 메시지 필드별 세분화** (`OrderMapperImpl`): `INVALID_HEADER_FIELD`는 `NAME`/`ADDRESS` 중 실제로 빈 필드만 콕 집어서(`필드(NAME)`/`필드(ADDRESS)`/`필드(NAME, ADDRESS)`), `INVALID_ITEM_FIELD`는 ITEM별로 자기 필드 문제인지(`필드(ITEM_ID)` 등) 아니면 같은 그룹 다른 ITEM 때문에 끌려온 건지("다른 ITEM의 필수 필드 누락으로... 함께 제외") 구분해서 메시지를 만듦. `INVALID_PRICE_FORMAT`/`DUPLICATE_HEADER`는 이번 세분화 범위 밖(그룹 공통 메시지 유지).
+- **`OrderErrorResponse`에 `orderIdsDescription` 필드 추가**: DB 실패("...트랜잭션이 롤백되었습니다. 해당 주문은 DB에 저장되지 않았습니다.")와 FTP 실패("...STATUS=NULL로 적재되었으나... 관리자 확인이 필요합니다.")를 구분해서 `orderIds`가 뭘 의미하는지 설명. `DuplicateKeyException`(PK/유니크 제약 위반)은 일반 DB 오류와 다른 전용 메시지("중복된 ORDER_ID가 있습니다.")로 분리.
+- **`OrderServiceImpl` 흐름 단계별 로깅 추가**: 매핑 완료/INSERT 완료/FTP 1차·재시도 각각의 성공·실패/STATUS 갱신 완료를 `app` 카테고리(일반 클래스 로거)에 INFO/WARN으로 남김 — 실패 시 traceId로 `app.log`를 필터링하면 "어디까지 갔다가 멈췄는지"를 재구성할 수 있게 함(기존엔 실패/배제 지점에서만 로그가 남아 traceId로 묶어볼 로그 자체가 부족했음).
+- **JPA 의존성 제거**: 실제로 JPA를 전혀 안 쓰는데(`@Entity`/`JpaRepository`/`EntityManager` 전부 없음) `spring-boot-starter-data-jpa`가 남아있어 Hibernate가 불필요하게 초기화되고 부팅 로그에 노이즈가 많았음 → `spring-boot-starter-jdbc`로 교체, `application-local.yaml`/`application-remote.yaml`의 `spring.jpa.*` 설정 삭제. `logback.xml`에도 `org.hibernate`/`com.zaxxer.hikari`/`org.springframework`/`org.apache` 로거를 `WARN`으로 낮춰서 프레임워크 부팅 노이즈를 추가로 줄임.
+- **ID 채번 재시작 취약점은 개선하지 않기로 확정**: `SequentialOrderIdGenerator`가 순수 `AtomicInteger`라 앱 재시작 시 `A001`부터 다시 시작해서 기존 DB 데이터와 PK 충돌할 수 있음(테스트 중 실제로 겪음). DB 조회 기반 채번/재시도 로직으로 개선하는 방안을 논의했으나, 사용자가 "이 과제 범위에서는 상관없다"고 확정 — **더 이상 손대지 않음**.
 
-**다음 세션에서 시작할 지점**: 7번(응답 DTO 최종 조립 + `OrderController`). `OrderSuccessResponse`/`ExcludedItemResponse`는 이미 `OrderService` 작업(6번)에서 완성됐으므로, 남은 건 `OrderController`(Sender, `POST /api/orders`) 작성뿐 — `OrderService.processOrder(rawXml)` 호출 결과를 그대로 리턴하는 얇은 진입점.
+**다음 세션에서 시작할 지점**: `test-scenarios/C-*` 카테고리(FTP 실패/DB PK 충돌)를 A/B처럼 정식 문서화할지 결정, 또는 시나리오2(스케줄러) 착수. `OrderRepository` 테스트(10번)는 사용자가 명시적으로 뒤로 미룸.
 
 ## Mapper 검증 규칙 재설계 (완료 — OrderMapperImpl에 반영됨, OrderMapperImplTest 16개 케이스 통과)
 
@@ -101,8 +108,8 @@ public record OrderSuccessResponse(
    - `local` 프로필에 FTP 테스트 설정 필요 여부 확인 (현재 `remote`에만 `app.ftp.*` 있음)
 
 2. **[완료] ORDER_ID 채번 전략 구현** (`OrderIdGenerator`+`SequentialOrderIdGenerator`, `mapper` 패키지)
-   - 기존 스켈레톤의 in-memory `AtomicInteger` 방식은 재시작/동시성에 취약 — DB 충돌을 안전하게 처리하는 방식으로 교체 (예: 후보 ID 생성 후 INSERT 시 PK 위반 시 재시도, 또는 DB 조회 기반 채번)
    - 형식은 DDL 제약과 동일: 알파벳 대문자 1개 + 숫자 3개 (`^[A-Z][0-9]{3}$`)
+   - **재시작 취약점 있음, 개선 안 하기로 확정**: 순수 in-memory `AtomicInteger`라 앱 재시작하면 `A001`부터 다시 채번됨 — DB에 이미 같은 ID가 있으면 `insertAll`에서 `DuplicateKeyException`으로 걸러지긴 하지만(안전망은 있음), 채번 자체가 충돌을 피해가진 못함. DB 조회 기반 채번/PK 충돌 시 재시도 등 개선안을 논의했으나 사용자가 "이 과제 범위에서는 상관없다"고 판단해 더 이상 손대지 않기로 함.
 
 3. **[완료] XML 파싱/검증 + Mapper 재설계**
    - `OrderMapperImpl` 전면 재작성 완료 — 2-패스 알고리즘(HEADER 그룹핑/검증 → ITEM 그룹핑/배제 판정)
@@ -125,28 +132,36 @@ public record OrderSuccessResponse(
 6. **[완료] OrderService 오케스트레이션** (`service` 패키지, `OrderService`+`OrderServiceImpl`)
    - `order_seq.MD` 흐름 그대로 구현: mapper.map() → orders 비어있으면 DB/FTP 스킵하고 바로 성공 응답 → insertAll(STATUS=NULL) → FTP 1차 시도(connect=2000ms/data=3000ms) → 실패 시 재시도 2회(retry-timeout-ms=1500ms 공용) → 전부 실패하면 "ORDER_ID=... 영수증 실패, 관리 필요" 메시지를 담은 `OrderFtpTransferException`을 catch 없이 그대로 전파(GlobalExceptionHandler가 유일하게 로깅) → 성공하면 confirmSent(STATUS='N') → `RequestMonitor.recordSuccess()` 호출(프로젝트 최초로 성공 경로 모니터링 연결) → 응답 조립
    - `OrderServiceImpl`에는 `@Transactional` 미부착(INSERT/UPDATE가 FTP 전송을 사이에 두고 각각 별도 트랜잭션으로 커밋되어야 하므로)
-   - `OrderServiceImplTest` 8개 케이스 전부 통과
+   - `OrderServiceImplTest` 8개 + 신규 1개(부분 성공 메시지) 케이스 전부 통과
+   - **[추가] 응답 메시지 3단계 분기**(완전 성공/부분 성공/빈 주문) + **단계별 흐름 로깅**(매핑/INSERT/FTP 1차·재시도/STATUS갱신, 위 "추가 작업" 참고)
 
-7. **응답 DTO + Controller 재작성** (미착수 — 이번에 남은 건 Controller뿐)
-   - `OrderSuccessResponse`/`ExcludedItemResponse`는 6번 작업에서 이미 완성됨(변경 불필요)
-   - `OrderController`(Sender, `POST /api/orders`)는 `OrderService.processOrder(rawXml)` 호출 결과를 그대로 리턴만 하는 얇은 진입점으로 작성 — 아직 미작성
+7. **[완료] 응답 DTO + Sender 작성**
+   - `OrderSuccessResponse`/`ExcludedItemResponse`는 6번 작업에서 완성됨(변경 없음)
+   - `OrderSender`(`sender` 패키지, `POST /api/orders`) 작성 완료 — `OrderService.processOrder(rawXml)` 호출 결과를 그대로 `ResponseEntity`로 리턴하는 얇은 진입점, 예외/로깅 없음. 클래스명은 Spring 관용어인 `OrderController`가 아니라 `OrderMapper`/`OrderService`/`FtpReceiver`와 같은 `Order{계층명}` 패턴을 따라 `OrderSender`로 확정(EAI 개념 평가 과제라는 특성 반영, 사용자 확정)
+   - `OrderSenderTest`(`@WebMvcTest`, 5개 케이스) 통과
 
 8. **[완료] 예외 계층 + 글로벌 핸들러**
    - `OrderXmlValidationException`/`OrderPersistenceException`/`OrderFtpTransferException` + `GlobalExceptionHandler`(`@RestControllerAdvice`, `exception` 패키지) — 예외 타입별로 카테고리 로그 남기고 `RequestMonitor.recordFailure()` 호출 후 `OrderErrorResponse` 리턴
+   - **[추가] `OrderErrorResponse.orderIdsDescription` 필드**로 DB 실패/FTP 실패 시 `orderIds`가 뭘 의미하는지 설명 추가, `JdbcOrderRepository`에서 `DuplicateKeyException`을 별도로 잡아 "중복된 ORDER_ID가 있습니다." 전용 메시지 반환
 
 9. **[완료] 요청 단위 모니터링 로그**
    - `TraceIdFilter`(MDC traceId, `monitoring` 패키지) + `RequestTimer`(elapsedMs) + `RequestMonitor`/`Slf4jRequestMonitor`
    - `logback.xml`(← `logback-spring.xml`에서 변경: 순수 JUnit 테스트에서도 인식되게) — `logs/{app,monitoring,mapping,db,ftp}/` 카테고리별 파일 분리, 전부 `charset UTF-8` 명시(한글 깨짐 버그 실제로 겪고 고침)
    - 성공 기록은 `OrderService`(`OrderServiceImpl.processOrder`) 단 한 곳, 실패 기록은 `GlobalExceptionHandler` 단 한 곳에서만 호출하는 구조
+   - **[추가]** `MONITORING`/`MAPPING_ERROR`/`DB_ERROR`/`FTP_ERROR` 로거에 `CONSOLE` 어펜더 추가(콘솔에서도 바로 보이게), `org.hibernate`/`com.zaxxer.hikari`/`org.springframework`/`org.apache`는 `WARN`으로 낮춰 프레임워크 노이즈 억제, `OrderServiceImpl`에 단계별 흐름 로그 추가(위 "추가 작업" 참고)
 
-10. **테스트**
-    - [완료] `OrderMapperImplTest` (16 케이스, mapper 단위 테스트, Principles.MD 필수 요구사항 충족)
-    - [완료] `OrderServiceImplTest` (8 케이스, 4개 의존성 전부 Mock)
-    - [미착수] `OrderRepository`(JDBC) 테스트 — 외부 I/O Mock 필요
+10. **테스트** (`OrderRepository` 테스트는 사용자 요청으로 후순위로 미룸)
+    - [완료] `OrderMapperImplTest` (16 + 신규 3개 = 19 케이스, mapper 단위 테스트, Principles.MD 필수 요구사항 충족)
+    - [완료] `OrderServiceImplTest` (8 + 신규 1개 = 9 케이스, 4개 의존성 전부 Mock)
+    - [완료] `OrderSenderTest` (5 케이스, `@WebMvcTest` 슬라이스)
+    - [보류] `OrderRepository`(JDBC) 테스트 — 외부 I/O Mock 필요, 사용자가 최대한 나중으로 미룸
 
 11. **로컬 통합 검증**
-    - `docker-compose`로 로컬 Oracle 기동 → 실제 `ORDER_TB` INSERT/UPDATE 확인
-    - `./gradlew bootRun` 후 API 실제 호출(curl 등)로 골든 패스 + 실패 케이스(FTP 실패 시뮬레이션 등) 검증
+    - `docker-compose`로 로컬 Oracle+FTP 기동 → 실제 `ORDER_TB` INSERT/UPDATE, FTP 파일 업로드까지 DBeaver/컨테이너 직접 접속으로 확인 완료
+    - `test-scenarios/` 디렉토리에 Postman 수동 테스트용 시나리오 문서화:
+      - A 카테고리(매핑 배제, 7개: 헤더필드누락/ITEM필드누락/PRICE위반4종/PRICE0허용/헤더중복/필드+PRICE동시위반/전체배제) — 전부 문서화 + 실제 테스트 통과
+      - B 카테고리(XML 검증 실패, 3개: 파싱불가/HEADER0건/ITEM0건) — 전부 문서화 + 실제 테스트 통과
+      - C 카테고리(FTP 실패, DB PK 충돌) — 대화 중 즉석 테스트만 진행, 정식 문서화는 생략(다음 세션에서 필요시 정리)
 
 ## 참고
 

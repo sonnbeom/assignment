@@ -172,6 +172,19 @@ class OrderServiceImplTest {
 	}
 
 	@Test
+	void orders와_excludedItems가_둘_다_있으면_부분_성공_메시지가_반환된다() {
+		Order order = sampleOrder("A001");
+		MappingExclusion exclusion =
+				new MappingExclusion("USER2", "ITEM2", MappingExclusionReason.ORPHAN_ITEM, "대응 HEADER 없음");
+		OrderMappingResult mappingResult = new OrderMappingResult(List.of(order), List.of(exclusion));
+		when(orderMapper.map(RAW_XML)).thenReturn(mappingResult);
+
+		OrderSuccessResponse response = orderService.processOrder(RAW_XML);
+
+		assertThat(response.message()).isEqualTo("일부 주문은 정상 처리되었고, 일부는 검증에 실패하여 제외되었습니다.");
+	}
+
+	@Test
 	void excludedItems가_ExcludedItemResponse로_정확히_변환된다() {
 		Order order = sampleOrder("A001");
 		MappingExclusion exclusion =

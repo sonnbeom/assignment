@@ -155,6 +155,54 @@ class OrderMapperImplTest {
 	}
 
 	@Test
+	void HEADER에_NAME만_없으면_메시지에_NAME만_명시된다() {
+		String xml = """
+				<HEADER>
+					<USER_ID>USER1</USER_ID>
+					<NAME></NAME>
+					<ADDRESS>서울특별시 금천구</ADDRESS>
+				</HEADER>
+				<ITEM>
+					<USER_ID>USER1</USER_ID>
+					<ITEM_ID>ITEM1</ITEM_ID>
+					<ITEM_NAME>청바지</ITEM_NAME>
+					<PRICE>21000</PRICE>
+				</ITEM>
+				""";
+
+		OrderMappingResult result = mapper.map(xml);
+
+		assertThat(result.excludedItems()).hasSize(1);
+		MappingExclusion exclusion = result.excludedItems().get(0);
+		assertThat(exclusion.message()).contains("필드(NAME)");
+		assertThat(exclusion.message()).doesNotContain("ADDRESS");
+	}
+
+	@Test
+	void HEADER에_ADDRESS만_없으면_메시지에_ADDRESS만_명시된다() {
+		String xml = """
+				<HEADER>
+					<USER_ID>USER1</USER_ID>
+					<NAME>홍길동</NAME>
+					<ADDRESS></ADDRESS>
+				</HEADER>
+				<ITEM>
+					<USER_ID>USER1</USER_ID>
+					<ITEM_ID>ITEM1</ITEM_ID>
+					<ITEM_NAME>청바지</ITEM_NAME>
+					<PRICE>21000</PRICE>
+				</ITEM>
+				""";
+
+		OrderMappingResult result = mapper.map(xml);
+
+		assertThat(result.excludedItems()).hasSize(1);
+		MappingExclusion exclusion = result.excludedItems().get(0);
+		assertThat(exclusion.message()).contains("필드(ADDRESS)");
+		assertThat(exclusion.message()).doesNotContain("NAME)");
+	}
+
+	@Test
 	void ITEM_필드_부실이면_정상ITEM을_포함해_그룹_전체가_배제된다() {
 		String xml = """
 				<HEADER>
@@ -183,6 +231,46 @@ class OrderMapperImplTest {
 		for (MappingExclusion exclusion : result.excludedItems()) {
 			assertThat(exclusion.reason()).isEqualTo(MappingExclusionReason.INVALID_ITEM_FIELD);
 		}
+	}
+
+	@Test
+	void ITEM_필드가_멀쩡해도_같은_그룹의_다른_ITEM_때문에_배제되면_연좌_메시지를_받는다() {
+		String xml = """
+				<HEADER>
+					<USER_ID>USER1</USER_ID>
+					<NAME>홍길동</NAME>
+					<ADDRESS>서울특별시 금천구</ADDRESS>
+				</HEADER>
+				<ITEM>
+					<USER_ID>USER1</USER_ID>
+					<ITEM_ID>ITEM1</ITEM_ID>
+					<ITEM_NAME></ITEM_NAME>
+					<PRICE>21000</PRICE>
+				</ITEM>
+				<ITEM>
+					<USER_ID>USER1</USER_ID>
+					<ITEM_ID>ITEM2</ITEM_ID>
+					<ITEM_NAME>티셔츠</ITEM_NAME>
+					<PRICE>15800</PRICE>
+				</ITEM>
+				""";
+
+		OrderMappingResult result = mapper.map(xml);
+
+		assertThat(result.excludedItems()).hasSize(2);
+		MappingExclusion violator = null;
+		MappingExclusion bystander = null;
+		for (MappingExclusion exclusion : result.excludedItems()) {
+			if (exclusion.itemId().equals("ITEM1")) {
+				violator = exclusion;
+			}
+			if (exclusion.itemId().equals("ITEM2")) {
+				bystander = exclusion;
+			}
+		}
+
+		assertThat(violator.message()).contains("필드(ITEM_NAME)");
+		assertThat(bystander.message()).contains("다른 ITEM의 필수 필드 누락으로");
 	}
 
 	@Test
