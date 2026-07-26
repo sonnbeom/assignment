@@ -18,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 @RequiredArgsConstructor
-public class JdbcOrderRepository implements OrderRepository {
+public class JdbcOrderRepository implements OrderRepository, PendingOrderRepository {
 
 	private static final String INSERT_ORDER_SQL = """
 			INSERT INTO ORDER_TB (ORDER_ID, APPLICANT_KEY, USER_ID, ITEM_ID, NAME, ADDRESS, ITEM_NAME, PRICE, STATUS)
@@ -30,6 +30,13 @@ public class JdbcOrderRepository implements OrderRepository {
 			SET STATUS = 'N'
 			WHERE APPLICANT_KEY = :applicantKey
 			AND ORDER_ID IN (:orderIds)
+			""";
+
+	private static final String FIND_PENDING_ORDERS_SQL = """
+			SELECT ORDER_ID, APPLICANT_KEY, USER_ID, ITEM_ID, NAME, ADDRESS, ITEM_NAME, PRICE
+			FROM ORDER_TB
+			WHERE APPLICANT_KEY = ?
+			AND STATUS = 'N'
 			""";
 
 	private final JdbcTemplate jdbcTemplate;
@@ -91,5 +98,21 @@ public class JdbcOrderRepository implements OrderRepository {
 		for (Order order : orders) {
 			order.confirmSent();
 		}
+	}
+
+	@Override
+	public List<Order> findPendingOrders(String applicantKey) {
+		return jdbcTemplate.query(
+				FIND_PENDING_ORDERS_SQL,
+				(rs, rowNum) -> new Order(
+						rs.getString("ORDER_ID"),
+						rs.getString("APPLICANT_KEY"),
+						rs.getString("USER_ID"),
+						rs.getString("ITEM_ID"),
+						rs.getString("NAME"),
+						rs.getString("ADDRESS"),
+						rs.getString("ITEM_NAME"),
+						rs.getString("PRICE")),
+				applicantKey);
 	}
 }
