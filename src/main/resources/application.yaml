@@ -10,3 +10,6 @@ app:
     data-timeout-ms: 3000
     retry-timeout-ms: 1500
     retry-count: 2
+  scheduler:
+    shipment:
+      fixed-delay-ms: 300000
